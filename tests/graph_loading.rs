@@ -3,6 +3,7 @@ use std::path::Path;
 use graphmap_core::graph::Graph;
 
 #[test]
+#[ignore = "needs data/ from scripts/export_graph.py"]
 fn loads_exported_graph() {
     let g = Graph::from_csv(Path::new("data")).expect("firstly run scripts/export_graph.py");
 
