@@ -1,7 +1,7 @@
 use fixedbitset::FixedBitSet;
 use graphmap_core::{dijkstra::shortest_path, graph::Graph};
 use serde::Deserialize;
-use std::{assert_eq, path::Path};
+use std::path::Path;
 
 #[derive(Deserialize)]
 struct Case {
