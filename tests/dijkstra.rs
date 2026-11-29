@@ -12,6 +12,7 @@ struct Case {
 }
 
 #[test]
+#[ignore = "needs data/ from scripts/export_graph.py"]
 fn matches_networkx_reference() {
     let g = Graph::from_csv(Path::new("data")).unwrap();
     let cases: Vec<Case> = csv::Reader::from_path("data/cases.csv")
