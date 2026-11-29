@@ -1,0 +1,62 @@
+use crate::graph::Graph;
+use fixedbitset::FixedBitSet;
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
+use std::vec;
+
+pub struct Route {
+    pub dist_cm: u32,
+    pub nodes: Vec<u32>,
+}
+
+/// Shortest path s -> t, not entering the nodes from `blocked`,
+/// Empty `FixedBitSet::new()` = nothing is blocked
+/// (`contains` out of range returns false).
+pub fn shortest_path(g: &Graph, s: u32, t: u32, blocked: &FixedBitSet) -> Option<Route> {
+    let n = g.num_nodes();
+    let mut dist = vec![u32::MAX; n];
+    let mut parent = vec![u32::MAX; n];
+    let mut heap = BinaryHeap::new();
+
+    dist[s as usize] = 0;
+    heap.push(Reverse((0u32, s)));
+
+    while let Some(Reverse((d, v))) = heap.pop() {
+        if v == t {
+            return Some(Route {
+                dist_cm: d,
+                nodes: unpack_path(&parent, s, t),
+            });
+        }
+
+        // Outdated entry in the heap: a shorter path was found
+        if d > dist[v as usize] {
+            continue;
+        }
+
+        for (w, len) in g.out_edges(v) {
+            if blocked.contains(w as usize) {
+                continue;
+            }
+            let nd = d + len;
+            if nd < dist[w as usize] {
+                dist[w as usize] = nd;
+                parent[w as usize] = v;
+                heap.push(Reverse((nd, w)));
+            }
+        }
+    }
+    None
+}
+
+/// Traverse the `parent` pointers from `t` back to `s`, then reverse the result.
+fn unpack_path(parent: &[u32], s: u32, t: u32) -> Vec<u32> {
+    let mut path = vec![t];
+    let mut v = t;
+    while v != s {
+        v = parent[v as usize];
+        path.push(v);
+    }
+    path.reverse();
+    path
+}
