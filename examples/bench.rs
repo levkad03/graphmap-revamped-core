@@ -3,6 +3,7 @@ use std::path::Path;
 use std::time::Instant;
 
 use fixedbitset::FixedBitSet;
+use graphmap_core::spatial::NodeIndex;
 use graphmap_core::{dijkstra::shortest_path, graph::Graph};
 use serde::Deserialize;
 
@@ -17,6 +18,31 @@ fn main() {
     let t0 = Instant::now();
     let g = Graph::from_csv(Path::new("data")).unwrap();
     println!("load: {:.0} ms", t0.elapsed().as_secs_f64() * 1000.0);
+
+    let t = Instant::now();
+    let index = NodeIndex::new(&g);
+    println!(
+        "node index build: {:.1} ms",
+        t.elapsed().as_secs_f64() * 1000.0
+    );
+
+    // 10,000 points in a 100x100 grid across Ukraine
+    let points: Vec<(f32, f32)> = (0..10_000)
+        .map(|i| {
+            let lat = 44.5 + (i % 100) as f32 * 0.072;
+            let lon = 22.5 + (i / 100) as f32 * 0.16;
+            (lat, lon)
+        })
+        .collect();
+
+    let t = Instant::now();
+    for &(lat, lon) in &points {
+        black_box(index.nearest(lat, lon));
+    }
+    println!(
+        "nearest avg: {:.2} µs",
+        t.elapsed().as_secs_f64() * 1e6 / points.len() as f64
+    );
 
     let cases: Vec<Case> = csv::Reader::from_path("data/cases.csv")
         .unwrap()
