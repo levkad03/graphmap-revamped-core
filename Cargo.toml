@@ -6,4 +6,5 @@ edition = "2024"
 [dependencies]
 csv = "1.4.0"
 fixedbitset = "0.5.9"
+kiddo = "6.3.2"
 serde = { version = "1.0.229", features = ["derive"] }
