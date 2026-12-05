@@ -391,6 +391,7 @@ dependencies = [
  "axum",
  "graphmap-core",
  "serde",
+ "thiserror",
  "tokio",
 ]
 
