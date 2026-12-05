@@ -1,10 +1,15 @@
+mod route;
 mod state;
 
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
-use axum::{Json, Router, extract::State, routing::get};
+use axum::{
+    Json, Router,
+    extract::State,
+    routing::{get, post},
+};
 use serde::Serialize;
 
 use state::AppState;
@@ -44,6 +49,7 @@ async fn main() {
     let app = Router::new()
         .route("/health", get(health))
         .route("/info", get(info))
+        .route("/route", post(route::find_route))
         .with_state(Arc::new(state));
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:3000")
