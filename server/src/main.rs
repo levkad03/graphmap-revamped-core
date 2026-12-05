@@ -1,5 +1,3 @@
-use std::println;
-
 use axum::{Router, routing::get};
 
 async fn health() -> &'static str {
