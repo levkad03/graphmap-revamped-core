@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use fixedbitset::FixedBitSet;
 use graphmap_core::spatial::NodeIndex;
-use graphmap_core::{dijkstra::shortest_path, graph::Graph};
+use graphmap_core::{alt::alt_path, dijkstra::shortest_path, graph::Graph, landmarks::Landmarks};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -50,22 +50,43 @@ fn main() {
         .collect::<Result<_, _>>()
         .unwrap();
 
+    let t = Instant::now();
+    let lm = Landmarks::select(&g, 8, 0);
+    println!(
+        "landmarks (8): {:.0} ms",
+        t.elapsed().as_secs_f64() * 1000.0
+    );
+
     let nothing_blocked = FixedBitSet::new();
 
-    let (mut rust_ms, mut py_ms) = (0.0, 0.0);
+    let (mut dij_ms, mut alt_ms, mut py_ms) = (0.0, 0.0, 0.0);
+    let (mut dij_settled, mut alt_settled) = (0u64, 0u64);
     for c in &cases {
         let t = Instant::now();
         let route = shortest_path(&g, c.src, c.dst, &nothing_blocked).unwrap();
-        rust_ms += t.elapsed().as_secs_f64() * 1000.0;
+        dij_ms += t.elapsed().as_secs_f64() * 1000.0;
+        dij_settled += route.settled as u64;
+        black_box(route);
+
+        let t = Instant::now();
+        let route = alt_path(&g, &lm, c.src, c.dst, &nothing_blocked).unwrap();
+        alt_ms += t.elapsed().as_secs_f64() * 1000.0;
+        alt_settled += route.settled as u64;
+        black_box(route);
+
         py_ms += c.python_ms;
-        black_box(route); // so that compiler do not throw it away
     }
 
     let k = cases.len() as f64;
+    println!("networkx dijkstra: {:.2} ms", py_ms / k);
     println!(
-        "dijkstra avg: rust {:.2} ms, networkx {:.2} ms, x{:.0}",
-        rust_ms / k,
-        py_ms / k,
-        py_ms / rust_ms
+        "rust dijkstra:     {:.2} ms, settled {:.0}",
+        dij_ms / k,
+        dij_settled as f64 / k
+    );
+    println!(
+        "rust alt:          {:.2} ms, settled {:.0}",
+        alt_ms / k,
+        alt_settled as f64 / k
     );
 }

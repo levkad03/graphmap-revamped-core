@@ -42,7 +42,7 @@ pub fn alt_path(g: &Graph, lm: &Landmarks, s: u32, t: u32, blocked: &FixedBitSet
             if nd < dist[w as usize] {
                 dist[w as usize] = nd;
                 parent[w as usize] = v;
-                let estimate = nd.saturating_sub(lm.lower_bound(w, t));
+                let estimate = nd.saturating_add(lm.lower_bound(w, t));
                 heap.push(Reverse((estimate, nd, w)));
             }
         }
