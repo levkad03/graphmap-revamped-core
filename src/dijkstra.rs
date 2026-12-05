@@ -7,6 +7,8 @@ use std::vec;
 pub struct Route {
     pub dist_cm: u32,
     pub nodes: Vec<u32>,
+    /// How many nodes were taken from the heap: how much of the graph was explored.
+    pub settled: u32,
 }
 
 /// Shortest path s -> t, not entering the nodes from `blocked`,
@@ -17,21 +19,24 @@ pub fn shortest_path(g: &Graph, s: u32, t: u32, blocked: &FixedBitSet) -> Option
     let mut dist = vec![u32::MAX; n];
     let mut parent = vec![u32::MAX; n];
     let mut heap = BinaryHeap::new();
+    let mut settled = 0;
 
     dist[s as usize] = 0;
     heap.push(Reverse((0u32, s)));
 
     while let Some(Reverse((d, v))) = heap.pop() {
+        // Outdated entry in the heap: a shorter path was found
+        if d > dist[v as usize] {
+            continue;
+        }
+        settled += 1;
+
         if v == t {
             return Some(Route {
                 dist_cm: d,
                 nodes: unpack_path(&parent, s, t),
+                settled,
             });
-        }
-
-        // Outdated entry in the heap: a shorter path was found
-        if d > dist[v as usize] {
-            continue;
         }
 
         for (w, len) in g.out_edges(v) {
@@ -50,7 +55,7 @@ pub fn shortest_path(g: &Graph, s: u32, t: u32, blocked: &FixedBitSet) -> Option
 }
 
 /// Traverse the `parent` pointers from `t` back to `s`, then reverse the result.
-fn unpack_path(parent: &[u32], s: u32, t: u32) -> Vec<u32> {
+pub(crate) fn unpack_path(parent: &[u32], s: u32, t: u32) -> Vec<u32> {
     let mut path = vec![t];
     let mut v = t;
     while v != s {
@@ -59,4 +64,26 @@ fn unpack_path(parent: &[u32], s: u32, t: u32) -> Vec<u32> {
     }
     path.reverse();
     path
+}
+
+/// Distances from s to all of the nodes. u32::MAX = unreachable.
+pub fn distances_from(g: &Graph, s: u32) -> Vec<u32> {
+    let mut dist = vec![u32::MAX; g.num_nodes()];
+    let mut heap = BinaryHeap::new();
+    dist[s as usize] = 0;
+    heap.push(Reverse((0u32, s)));
+
+    while let Some(Reverse((d, v))) = heap.pop() {
+        if d > dist[v as usize] {
+            continue;
+        }
+        for (w, len) in g.out_edges(v) {
+            let nd = d + len;
+            if nd < dist[w as usize] {
+                dist[w as usize] = nd;
+                heap.push(Reverse((nd, w)));
+            }
+        }
+    }
+    dist
 }

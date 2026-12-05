@@ -1,7 +1,12 @@
 use std::path::Path;
 
 use fixedbitset::FixedBitSet;
-use graphmap_core::{dijkstra::shortest_path, graph::Graph};
+use graphmap_core::{
+    alt::alt_path,
+    dijkstra::{distances_from, shortest_path},
+    graph::Graph,
+    landmarks::Landmarks,
+};
 
 fn tiny() -> Graph {
     Graph::from_csv(Path::new("tests/fixtures/tiny")).unwrap()
@@ -59,4 +64,82 @@ fn same_start_and_target() {
 fn unreachable_target_returns_none() {
     // no edge leads into node 5
     assert!(shortest_path(&tiny(), 0, 5, &FixedBitSet::new()).is_none());
+}
+
+#[test]
+fn reversed_graph_flips_edges() {
+    let r = tiny().reversed();
+    // edges into node 2: 0->2 (500), 1->2 (100), 4->2 (30)
+    let into_2: Vec<_> = r.out_edges(2).collect();
+    assert_eq!(into_2, vec![(0, 500), (1, 100), (4, 30)]);
+
+    // reversing twice gives back the original graph
+    let (g, rr) = (tiny(), tiny().reversed().reversed());
+    assert_eq!(
+        (g.first_out, g.head, g.weight),
+        (rr.first_out, rr.head, rr.weight)
+    );
+}
+
+#[test]
+fn distances_in_both_directions() {
+    let g = tiny();
+    const INF: u32 = u32::MAX;
+
+    // d(0, x): from 0 to every node; node 5 is unreachable
+    assert_eq!(distances_from(&g, 0), vec![0, 100, 180, 280, 150, INF]);
+
+    // d(x, 0): from every node to 0, computed on the reversed graph
+    // e.g. d(1, 0) = 280 via 1->4->2->3->0 (50 + 30 + 100 + 100)
+    assert_eq!(
+        distances_from(&g.reversed(), 0),
+        vec![0, 280, 200, 100, 230, 100]
+    );
+}
+
+#[test]
+fn landmarks_are_picked_far_apart() {
+    let lm = Landmarks::select(&tiny(), 2, 0);
+    // from 0, node 5 is unreachable (INF), so it is "farthest" and picked first;
+    // then 3 is farthest from both 0 and 5 (d = 280)
+    assert_eq!(lm.nodes, vec![5, 3]);
+}
+
+#[test]
+fn lower_bound_never_overestimates() {
+    let g = tiny();
+    let lm = Landmarks::select(&g, 3, 0);
+
+    for s in 0..g.num_nodes() as u32 {
+        let dist = distances_from(&g, s);
+        for t in 0..g.num_nodes() as u32 {
+            if dist[t as usize] == u32::MAX {
+                continue; // no path, nothing to bound
+            }
+            assert!(
+                lm.lower_bound(s, t) <= dist[t as usize],
+                "bound {} > dist {} for {s} -> {t}",
+                lm.lower_bound(s, t),
+                dist[t as usize]
+            );
+        }
+    }
+}
+
+#[test]
+fn alt_matches_dijkstra_on_all_pairs() {
+    let g = tiny();
+    let lm = Landmarks::select(&g, 2, 0);
+    let blocked_sets: [&[usize]; 3] = [&[], &[4], &[1, 4]];
+
+    for nodes in blocked_sets {
+        let b = blocked(nodes);
+        for s in 0..6 {
+            for t in 0..6 {
+                let expected = shortest_path(&g, s, t, &b).map(|r| r.dist_cm);
+                let actual = alt_path(&g, &lm, s, t, &b).map(|r| r.dist_cm);
+                assert_eq!(actual, expected, "{s} -> {t}, blocked {nodes:?}");
+            }
+        }
+    }
 }
