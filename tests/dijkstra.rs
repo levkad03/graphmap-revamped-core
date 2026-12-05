@@ -1,5 +1,5 @@
 use fixedbitset::FixedBitSet;
-use graphmap_core::{dijkstra::shortest_path, graph::Graph};
+use graphmap_core::{dijkstra::shortest_path, graph::Graph, landmarks::Landmarks};
 use serde::Deserialize;
 use std::path::Path;
 
@@ -43,5 +43,22 @@ fn matches_networkx_reference() {
             .sum();
 
         assert_eq!(sum, c.dist_cm);
+    }
+}
+
+#[test]
+#[ignore = "needs data/ from scripts/export_graph.py"]
+fn lower_bound_is_admissible_on_real_graph() {
+    let g = Graph::from_csv(Path::new("data")).unwrap();
+    let lm = Landmarks::select(&g, 8, 0);
+    let cases: Vec<Case> = csv::Reader::from_path("data/cases.csv")
+        .unwrap()
+        .deserialize()
+        .collect::<Result<_, _>>()
+        .unwrap();
+
+    for c in cases {
+        let bound = lm.lower_bound(c.src, c.dst);
+        assert!(bound <= c.dist_cm, "{} -> {}", c.src, c.dst);
     }
 }

@@ -4,6 +4,7 @@ use fixedbitset::FixedBitSet;
 use graphmap_core::{
     dijkstra::{distances_from, shortest_path},
     graph::Graph,
+    landmarks::Landmarks,
 };
 
 fn tiny() -> Graph {
@@ -93,4 +94,33 @@ fn distances_in_both_directions() {
         distances_from(&g.reversed(), 0),
         vec![0, 280, 200, 100, 230, 100]
     );
+}
+
+#[test]
+fn landmarks_are_picked_far_apart() {
+    let lm = Landmarks::select(&tiny(), 2, 0);
+    // from 0, node 5 is unreachable (INF), so it is "farthest" and picked first;
+    // then 3 is farthest from both 0 and 5 (d = 280)
+    assert_eq!(lm.nodes, vec![5, 3]);
+}
+
+#[test]
+fn lower_bound_never_overestimates() {
+    let g = tiny();
+    let lm = Landmarks::select(&g, 3, 0);
+
+    for s in 0..g.num_nodes() as u32 {
+        let dist = distances_from(&g, s);
+        for t in 0..g.num_nodes() as u32 {
+            if dist[t as usize] == u32::MAX {
+                continue; // no path, nothing to bound
+            }
+            assert!(
+                lm.lower_bound(s, t) <= dist[t as usize],
+                "bound {} > dist {} for {s} -> {t}",
+                lm.lower_bound(s, t),
+                dist[t as usize]
+            );
+        }
+    }
 }

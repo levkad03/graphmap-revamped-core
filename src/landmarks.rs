@@ -11,7 +11,7 @@ pub struct Landmarks {
 
 impl Landmarks {
     /// Farthest selection. The first landmark is the node farthest from `start`,
-    /// for each next one is the node farthest from the closest already chosen landmark.
+    /// each next one is the node farthest from the closest already chosen landmark.
     /// Expects a strongly connected graph (unreachable nodes get picked first).
     pub fn select(g: &Graph, k: usize, start: u32) -> Self {
         let rev = g.reversed();
@@ -19,7 +19,7 @@ impl Landmarks {
         let mut fwd = Vec::with_capacity(k);
         let mut bwd = Vec::with_capacity(k);
 
-        // closest[x] = distance from the nearest chosen landmark to x
+        // closest[x] = distance to x from the nearest of: `start` and chosen landmarks
         let mut closest = distances_from(g, start);
 
         for _ in 0..k {
