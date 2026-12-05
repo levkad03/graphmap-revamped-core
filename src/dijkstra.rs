@@ -60,3 +60,25 @@ fn unpack_path(parent: &[u32], s: u32, t: u32) -> Vec<u32> {
     path.reverse();
     path
 }
+
+/// Distances from s to all of the nodes. u32::MAX = unreachable.
+pub fn distance_from(g: &Graph, s: u32) -> Vec<u32> {
+    let mut dist = vec![u32::MAX; g.num_nodes()];
+    let mut heap = BinaryHeap::new();
+    dist[s as usize] = 0;
+    heap.push(Reverse((0u32, s)));
+
+    while let Some(Reverse((d, v))) = heap.pop() {
+        if d > dist[v as usize] {
+            continue;
+        }
+        for (w, len) in g.out_edges(v) {
+            let nd = d + len;
+            if nd < dist[w as usize] {
+                dist[w as usize] = nd;
+                heap.push(Reverse((nd, w)));
+            }
+        }
+    }
+    dist
+}
