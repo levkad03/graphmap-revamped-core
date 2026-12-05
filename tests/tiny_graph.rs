@@ -2,6 +2,7 @@ use std::path::Path;
 
 use fixedbitset::FixedBitSet;
 use graphmap_core::{
+    alt::alt_path,
     dijkstra::{distances_from, shortest_path},
     graph::Graph,
     landmarks::Landmarks,
@@ -121,6 +122,24 @@ fn lower_bound_never_overestimates() {
                 lm.lower_bound(s, t),
                 dist[t as usize]
             );
+        }
+    }
+}
+
+#[test]
+fn alt_matches_dijkstra_on_all_pairs() {
+    let g = tiny();
+    let lm = Landmarks::select(&g, 2, 0);
+    let blocked_sets: [&[usize]; 3] = [&[], &[4], &[1, 4]];
+
+    for nodes in blocked_sets {
+        let b = blocked(nodes);
+        for s in 0..6 {
+            for t in 0..6 {
+                let expected = shortest_path(&g, s, t, &b).map(|r| r.dist_cm);
+                let actual = alt_path(&g, &lm, s, t, &b).map(|r| r.dist_cm);
+                assert_eq!(actual, expected, "{s} -> {t}, blocked {nodes:?}");
+            }
         }
     }
 }
