@@ -62,7 +62,7 @@ fn unpack_path(parent: &[u32], s: u32, t: u32) -> Vec<u32> {
 }
 
 /// Distances from s to all of the nodes. u32::MAX = unreachable.
-pub fn distance_from(g: &Graph, s: u32) -> Vec<u32> {
+pub fn distances_from(g: &Graph, s: u32) -> Vec<u32> {
     let mut dist = vec![u32::MAX; g.num_nodes()];
     let mut heap = BinaryHeap::new();
     dist[s as usize] = 0;
