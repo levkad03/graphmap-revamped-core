@@ -1,3 +1,4 @@
 pub mod dijkstra;
 pub mod graph;
+pub mod landmarks;
 pub mod spatial;
