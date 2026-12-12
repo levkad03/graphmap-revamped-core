@@ -10,3 +10,6 @@ geo = "0.34.0"
 kiddo = "6.3.2"
 rstar = "0.14.0"
 serde = { version = "1.0.229", features = ["derive"] }
+
+[workspace]
+members = ["server"]

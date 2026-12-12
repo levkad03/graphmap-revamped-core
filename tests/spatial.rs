@@ -53,3 +53,18 @@ fn matches_brute_force_on_real_graph() {
         }
     }
 }
+
+#[test]
+fn reports_distance_to_nearest_node() {
+    let index = NodeIndex::new(&tiny());
+
+    // exactly on node 0
+    let (node, km) = index.nearest_with_distance(50.0, 30.0);
+    assert_eq!(node, 0);
+    assert!(km < 0.01, "{km}");
+
+    // 0.01° of latitude south of node 0 is ~1.11 km
+    let (node, km) = index.nearest_with_distance(49.99, 30.0);
+    assert_eq!(node, 0);
+    assert!((km - 1.11).abs() < 0.01, "{km}");
+}
