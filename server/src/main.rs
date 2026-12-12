@@ -48,6 +48,29 @@ fn app(state: Arc<AppState>, cors: CorsLayer) -> Router {
         .with_state(state)
 }
 
+/// Resolves on Ctrl+C, or on SIGTERM (what `docker stop` sends).
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        tokio::signal::ctrl_c().await.expect("Ctrl+C handler");
+    };
+
+    #[cfg(unix)]
+    let terminate = async {
+        tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+            .expect("SIGTERM handler")
+            .recv()
+            .await;
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
+    tokio::select! {
+        _ = ctrl_c => {}
+        _ = terminate => {}
+    }
+    println!("shutting down");
+}
+
 #[tokio::main]
 async fn main() {
     let data_dir = std::env::var("GRAPHMAP_DATA").unwrap_or_else(|_| "data".to_string());
@@ -68,10 +91,14 @@ async fn main() {
 
     let app = app(Arc::new(state), cors);
 
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:3000")
+    let addr = std::env::var("GRAPHMAP_ADDR").unwrap_or_else(|_| "127.0.0.1:3000".to_string());
+    let listener = tokio::net::TcpListener::bind(&addr)
         .await
-        .unwrap();
+        .unwrap_or_else(|e| panic!("failed to bind {addr}: {e}"));
 
     println!("listening on http://{}", listener.local_addr().unwrap());
-    axum::serve(listener, app).await.unwrap();
+    axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown_signal())
+        .await
+        .unwrap();
 }
