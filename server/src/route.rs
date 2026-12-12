@@ -1,11 +1,15 @@
+use std::sync::Arc;
 use std::time::Instant;
-use std::{sync::Arc, vec};
 
-use axum::{Json, extract::State, http::StatusCode};
+use axum::{Json, extract::State};
 use graphmap_core::{alt::alt_path, dijkstra::shortest_path};
 use serde::{Deserialize, Serialize};
 
+use crate::error::ApiError;
 use crate::state::AppState;
+
+/// A point farther than this from any graph node is rejected.
+const MAX_SNAP_KM: f32 = 5.0;
 
 #[derive(Deserialize, Default, Clone, Copy)]
 #[serde(rename_all = "lowercase")]
@@ -51,36 +55,42 @@ pub struct Stats {
 pub async fn find_route(
     State(state): State<Arc<AppState>>,
     Json(req): Json<RouteRequest>,
-) -> Result<Json<RouteResponse>, (StatusCode, String)> {
+) -> Result<Json<RouteResponse>, ApiError> {
     if req.points.len() < 2 {
-        return Err((
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "need at least 2 points".to_string(),
-        ));
+        return Err(ApiError::TooFewPoints(req.points.len()));
     }
     let started = Instant::now();
 
     let blocked = state.threats.blocked_nodes(&req.threats);
-    let stops: Vec<u32> = req
-        .points
-        .iter()
-        .map(|&(lat, lon)| state.nodes.nearest(lat, lon))
-        .collect();
+
+    let mut stops = Vec::with_capacity(req.points.len());
+    for (index, &(lat, lon)) in req.points.iter().enumerate() {
+        let (node, distance_km) = state.nodes.nearest_with_distance(lat, lon);
+        if distance_km > MAX_SNAP_KM {
+            return Err(ApiError::PointOffGraph {
+                index,
+                lat,
+                lon,
+                distance_km,
+            });
+        }
+        if blocked.contains(node as usize) {
+            return Err(ApiError::PointInThreat { index });
+        }
+        stops.push(node);
+    }
 
     let mut nodes = vec![stops[0]];
     let mut dist_cm: u64 = 0;
     let mut settled = 0;
 
-    for pair in stops.windows(2) {
+    for (i, pair) in stops.windows(2).enumerate() {
         let (s, t) = (pair[0], pair[1]);
         let segment = match req.algorithm {
             Algorithm::Alt => alt_path(&state.graph, &state.landmarks, s, t, &blocked),
             Algorithm::Dijkstra => shortest_path(&state.graph, s, t, &blocked),
         }
-        .ok_or((
-            StatusCode::NOT_FOUND,
-            "no route between the points".to_string(),
-        ))?;
+        .ok_or(ApiError::NoRoute { from: i, to: i + 1 })?;
 
         dist_cm += segment.dist_cm as u64;
         settled += segment.settled;
