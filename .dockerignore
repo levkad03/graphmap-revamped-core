@@ -1,0 +1,6 @@
+target/
+data/
+.venv/
+.git/
+.github/
+scripts/
