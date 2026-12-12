@@ -1,3 +1,4 @@
+mod cors;
 mod error;
 mod route;
 mod state;
@@ -14,6 +15,7 @@ use axum::{
     routing::{get, post},
 };
 use serde::Serialize;
+use tower_http::cors::CorsLayer;
 
 use state::AppState;
 
@@ -37,11 +39,12 @@ async fn info(State(state): State<Arc<AppState>>) -> Json<Info> {
 }
 
 /// All routes. Separate from `main` so tests can build the same router.
-fn app(state: Arc<AppState>) -> Router {
+fn app(state: Arc<AppState>, cors: CorsLayer) -> Router {
     Router::new()
         .route("/health", get(health))
         .route("/info", get(info))
         .route("/route", post(route::find_route))
+        .layer(cors)
         .with_state(state)
 }
 
@@ -58,7 +61,12 @@ async fn main() {
         t.elapsed().as_secs_f64() * 1000.0
     );
 
-    let app = app(Arc::new(state));
+    let origins = std::env::var("GRAPHMAP_CORS_ORIGINS")
+        .unwrap_or_else(|_| cors::DEFAULT_ORIGINS.to_string());
+    let cors = cors::layer(&origins).expect("invalid origin in GRAPHMAP_CORS_ORIGINS");
+    println!("CORS origins: {origins}");
+
+    let app = app(Arc::new(state), cors);
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:3000")
         .await

@@ -9,6 +9,7 @@ graphmap-core = { version = "0.1.0", path = ".." }
 serde = { version = "1.0.229", features = ["derive"] }
 thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }
+tower-http = { version = "0.7.1", features = ["cors"] }
 
 [dev-dependencies]
 http-body-util = "0.1"
