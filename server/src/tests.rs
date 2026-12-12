@@ -1,14 +1,15 @@
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
+use axum::Router;
 use axum::body::Body;
-use axum::http::{Request, StatusCode};
+use axum::http::{Method, Request, StatusCode, header};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
-use crate::app;
 use crate::state::AppState;
+use crate::{app, cors};
 
 /// The tiny 6-node graph from the core crate's fixtures, loaded once for all tests.
 fn state() -> Arc<AppState> {
@@ -21,9 +22,15 @@ fn state() -> Arc<AppState> {
         .clone()
 }
 
+const FRONTEND: &str = "http://localhost:5173";
+
+fn router() -> Router {
+    app(state(), cors::layer(FRONTEND).unwrap())
+}
+
 /// Sends one request through the router (no TCP) and returns status + JSON body.
 async fn send(req: Request<Body>) -> (StatusCode, Value) {
-    let res = app(state()).oneshot(req).await.unwrap();
+    let res = router().oneshot(req).await.unwrap();
     let status = res.status();
     let bytes = res.into_body().collect().await.unwrap().to_bytes();
     let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
@@ -40,7 +47,7 @@ async fn post_route(body: Value) -> (StatusCode, Value) {
 
 #[tokio::test]
 async fn health_says_ok() {
-    let res = app(state())
+    let res = router()
         .oneshot(Request::get("/health").body(Body::empty()).unwrap())
         .await
         .unwrap();
@@ -122,4 +129,57 @@ async fn no_route_to_node_without_incoming_edges() {
     let (status, body) = post_route(json!({ "points": [[50.0, 30.0], [50.2, 30.0]] })).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(body["error"], "no_route");
+}
+
+#[tokio::test]
+async fn cors_preflight_allows_the_frontend() {
+    // What the browser sends before a cross-origin POST with a JSON body.
+    let req = Request::builder()
+        .method(Method::OPTIONS)
+        .uri("/route")
+        .header(header::ORIGIN, FRONTEND)
+        .header(header::ACCESS_CONTROL_REQUEST_METHOD, "POST")
+        .header(header::ACCESS_CONTROL_REQUEST_HEADERS, "content-type")
+        .body(Body::empty())
+        .unwrap();
+    let res = router().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let h = res.headers();
+    assert_eq!(h[header::ACCESS_CONTROL_ALLOW_ORIGIN], FRONTEND);
+    assert!(
+        h[header::ACCESS_CONTROL_ALLOW_METHODS]
+            .to_str()
+            .unwrap()
+            .contains("POST")
+    );
+}
+
+#[tokio::test]
+async fn cors_header_on_normal_response() {
+    let req = Request::get("/info")
+        .header(header::ORIGIN, FRONTEND)
+        .body(Body::empty())
+        .unwrap();
+    let res = router().oneshot(req).await.unwrap();
+    assert_eq!(res.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN], FRONTEND);
+}
+
+#[tokio::test]
+async fn cors_rejects_unknown_origin() {
+    let req = Request::get("/info")
+        .header(header::ORIGIN, "https://evil.example")
+        .body(Body::empty())
+        .unwrap();
+    let res = router().oneshot(req).await.unwrap();
+    // The server still answers; the browser blocks the page from reading it.
+    assert!(
+        !res.headers()
+            .contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+    );
+}
+
+#[test]
+fn cors_origin_list_parsing() {
+    assert!(cors::layer("http://localhost:5173, https://graphmap.example").is_ok());
+    assert!(cors::layer("http://bad\norigin").is_err());
 }
