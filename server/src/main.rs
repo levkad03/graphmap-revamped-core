@@ -1,6 +1,8 @@
 mod error;
 mod route;
 mod state;
+#[cfg(test)]
+mod tests;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -34,6 +36,15 @@ async fn info(State(state): State<Arc<AppState>>) -> Json<Info> {
     })
 }
 
+/// All routes. Separate from `main` so tests can build the same router.
+fn app(state: Arc<AppState>) -> Router {
+    Router::new()
+        .route("/health", get(health))
+        .route("/info", get(info))
+        .route("/route", post(route::find_route))
+        .with_state(state)
+}
+
 #[tokio::main]
 async fn main() {
     let data_dir = std::env::var("GRAPHMAP_DATA").unwrap_or_else(|_| "data".to_string());
@@ -47,11 +58,7 @@ async fn main() {
         t.elapsed().as_secs_f64() * 1000.0
     );
 
-    let app = Router::new()
-        .route("/health", get(health))
-        .route("/info", get(info))
-        .route("/route", post(route::find_route))
-        .with_state(Arc::new(state));
+    let app = app(Arc::new(state));
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:3000")
         .await
