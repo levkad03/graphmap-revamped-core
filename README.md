@@ -15,7 +15,7 @@ Ukraine road graph: 57,121 nodes, 129,147 edges. Averages over 50 random pairs:
 | ALT, 8 landmarks (Rust) | 0.42 ms | 3,568 |
 
 Other numbers:
-- Graph load: 16 ms.
+- Graph load: ~370 ms (most of it is parsing edge geometry).
 - Nearest-node lookup: ~0.5 µs.
 - Landmark preprocessing: 67 ms.
 - Blocking a Kyiv-sized threat zone (3,207 nodes): ~0.1 ms.
@@ -31,7 +31,7 @@ cargo run --release --example threat_scenario
 
 ## How it works
 
-- **Graph** (`src/graph.rs`): CSR layout (`first_out` / `head` / `weight`), edge lengths in integer centimetres.
+- **Graph** (`src/graph.rs`): CSR layout (`first_out` / `head` / `weight`), edge lengths in integer centimetres. Road shapes are stored the same way: offsets per edge into one flat array of points.
 - **Dijkstra** (`src/dijkstra.rs`): binary heap with lazy deletion and early exit at the target.
 - **ALT** (`src/alt.rs`, `src/landmarks.rs`): A* whose lower bound comes from the triangle inequality on precomputed distances to and from landmarks. Landmarks are chosen with farthest selection.
 - **Nearest node** (`src/spatial.rs`): k-d tree over unit-sphere xyz coordinates, so plain Euclidean distance matches great-circle order.
@@ -57,9 +57,10 @@ uv pip install osmnx
 uv run python scripts/export_graph.py --graph path/to/ukraine_graph.graphml --out data
 ```
 
-The script keeps the largest strongly connected component, renumbers nodes to `0..n-1` and writes three files:
+The script keeps the largest strongly connected component, renumbers nodes to `0..n-1` and writes four files:
 - `data/nodes.csv`: `idx, osm_id, lat, lon`
 - `data/edges.csv`: `u, v, length_cm`
+- `data/geometry.csv`: `u, v, points`, the road shape of curved edges as `"lat lon;lat lon;..."` (inner points only). Optional: without it routes are straight lines between nodes.
 - `data/cases.csv`: 50 reference routes with networkx distances and timings, used by the tests.
 
 ## HTTP service
@@ -136,5 +137,4 @@ CI runs `cargo fmt --check`, `cargo clippy -D warnings` and `cargo test` on ever
 ## Known limitations
 
 - Only nodes inside a threat zone are blocked. An edge that crosses a zone with both ends outside it is still usable.
-- Route geometry is straight lines between graph nodes; road shapes are not exported yet.
 - Malformed JSON bodies get axum's plain-text error instead of the `{ error, message }` format.
