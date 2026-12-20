@@ -98,9 +98,12 @@ pub async fn find_route(
         nodes.extend_from_slice(&segment.nodes[1..]);
     }
 
-    let coordinates = nodes
-        .iter()
-        .map(|&v| [state.graph.lon[v as usize], state.graph.lat[v as usize]])
+    // Road shape between nodes, flipped to GeoJSON [lon, lat] order
+    let coordinates = state
+        .graph
+        .path_geometry(&nodes)
+        .into_iter()
+        .map(|(lat, lon)| [lon, lat])
         .collect();
 
     Ok(Json(RouteResponse {

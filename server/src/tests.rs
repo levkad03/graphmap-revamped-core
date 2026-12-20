@@ -82,8 +82,11 @@ async fn route_takes_the_detour_with_both_algorithms() {
             json!([
                 [30.0, 50.0],
                 [30.1, 50.0],
+                [30.11, 50.03], // shape of 1 -> 4 from geometry.csv
+                [30.12, 50.05],
                 [30.15, 50.05],
                 [30.2, 50.0],
+                [30.21, 50.05], // shape of 2 -> 3
                 [30.2, 50.1]
             ]),
             "{algorithm}"
