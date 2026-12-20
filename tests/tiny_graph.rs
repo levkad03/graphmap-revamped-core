@@ -143,3 +143,47 @@ fn alt_matches_dijkstra_on_all_pairs() {
         }
     }
 }
+
+#[test]
+fn loads_edge_geometry() {
+    let g = tiny();
+    let e = g.edge_index(1, 4).unwrap();
+    assert_eq!(g.edge_points(e), &[(50.03, 30.11), (50.05, 30.12)]);
+    // 0 -> 1 is not in geometry.csv, so it is straight
+    assert!(g.edge_points(g.edge_index(0, 1).unwrap()).is_empty());
+    assert_eq!(g.edge_index(1, 0), None);
+}
+
+#[test]
+fn path_geometry_inserts_road_shape_between_nodes() {
+    let g = tiny();
+    // 0 -> 1 -> 4 -> 2 -> 3, the shortest path from 0 to 3
+    let line = g.path_geometry(&[0, 1, 4, 2, 3]);
+    assert_eq!(
+        line,
+        vec![
+            (50.0, 30.0),   // node 0
+            (50.0, 30.1),   // node 1
+            (50.03, 30.11), // 1 -> 4 shape
+            (50.05, 30.12),
+            (50.05, 30.15), // node 4
+            (50.0, 30.2),   // node 2
+            (50.05, 30.21), // 2 -> 3 shape
+            (50.1, 30.2),   // node 3
+        ]
+    );
+}
+
+#[test]
+fn path_geometry_of_single_node_and_empty_path() {
+    let g = tiny();
+    assert_eq!(g.path_geometry(&[3]), vec![(50.1, 30.2)]);
+    assert!(g.path_geometry(&[]).is_empty());
+}
+
+#[test]
+fn reversed_graph_has_no_geometry() {
+    let r = tiny().reversed();
+    assert!(r.geom.is_empty());
+    assert_eq!(r.geom_first.len(), r.num_edges() + 1);
+}
