@@ -18,6 +18,13 @@ struct EdgeRow {
     length_cm: u32,
 }
 
+#[derive(Deserialize)]
+struct GeometryRow {
+    u: u32,
+    v: u32,
+    points: String,
+}
+
 /// Road graph in CSR format.
 /// Edges of the node v: indices first_out[v]..first_out[v + 1] in head and weight.
 pub struct Graph {
@@ -27,6 +34,10 @@ pub struct Graph {
     pub lat: Vec<f32>,
     pub lon: Vec<f32>,
     pub osm_id: Vec<u64>,
+    /// Inner points (lat, lon) of edge e: geom[geom_first[e]..geom_first[e+1]]
+    /// Empty range = straight edge.
+    pub geom_first: Vec<u32>,
+    pub geom: Vec<(f32, f32)>,
 }
 
 impl Graph {
@@ -58,7 +69,37 @@ impl Graph {
 
         let edges = edges.into_iter().map(|e| (e.u, e.v, e.length_cm)).collect();
 
-        Ok(Self::from_edges(lat, lon, osm_id, edges))
+        let mut graph = Self::from_edges(lat, lon, osm_id, edges);
+
+        // geometry.csv is optional: without it every edge is a straight line.
+        let geometry = dir.join("geometry.csv");
+        if geometry.exists() {
+            graph.load_geometry(&geometry)?;
+        }
+        Ok(graph)
+    }
+
+    fn load_geometry(&mut self, path: &Path) -> Result<(), Box<dyn Error>> {
+        let mut per_edge = vec![Vec::new(); self.num_edges()];
+
+        for row in csv::Reader::from_path(path)?.deserialize() {
+            let row: GeometryRow = row?;
+            let e = self
+                .edge_index(row.u, row.v)
+                .ok_or_else(|| format!("geometry.csv: no edge {} -> {}", row.u, row.v))?;
+            per_edge[e] = parse_points(&row.points)?;
+        }
+
+        // Same CSR trick as for edges: prefix sums of lengths, then one flat array.
+        let mut geom_first = Vec::with_capacity(per_edge.len() + 1);
+        geom_first.push(0);
+        for points in &per_edge {
+            geom_first.push(geom_first.last().unwrap() + points.len() as u32);
+        }
+
+        self.geom_first = geom_first;
+        self.geom = per_edge.concat();
+        Ok(())
     }
 
     /// Build CSR from a list of edges (u, v, length_cm).
@@ -83,6 +124,7 @@ impl Graph {
             first_out[i + 1] += first_out[i];
         }
 
+        let m = edges.len();
         let head = edges.iter().map(|&(_, v, _)| v).collect();
         let weight = edges.iter().map(|&(_, _, w)| w).collect();
 
@@ -93,6 +135,8 @@ impl Graph {
             lat,
             lon,
             osm_id,
+            geom_first: vec![0; m + 1],
+            geom: Vec::new(),
         }
     }
 
@@ -130,4 +174,51 @@ impl Graph {
             .copied()
             .zip(self.weight[start..end].iter().copied())
     }
+
+    /// Index of the edge u -> v. Among parallel edges, the shortest one,
+    /// which is the one Dijkstra and ALT use.
+    pub fn edge_index(&self, u: u32, v: u32) -> Option<usize> {
+        let start = self.first_out[u as usize] as usize;
+        let end = self.first_out[u as usize + 1] as usize;
+        (start..end)
+            .filter(|&e| self.head[e] == v)
+            .min_by_key(|&e| self.weight[e])
+    }
+
+    /// Inner points (lat, lon) of edge e, without its end nodes.
+    pub fn edge_points(&self, e: usize) -> &[(f32, f32)] {
+        &self.geom[self.geom_first[e] as usize..self.geom_first[e + 1] as usize]
+    }
+
+    /// Full line (lat, lon) of a path given as nodes: each node,
+    /// with the road shape between consecutive nodes.
+    pub fn path_geometry(&self, path: &[u32]) -> Vec<(f32, f32)> {
+        let node = |v: u32| (self.lat[v as usize], self.lon[v as usize]);
+
+        let mut line = Vec::new();
+        if let Some(&first) = path.first() {
+            line.push(node(first));
+        }
+        for pair in path.windows(2) {
+            let (u, v) = (pair[0], pair[1]);
+            let e = self
+                .edge_index(u, v)
+                .expect("path uses an edge that is not in the graph");
+            line.extend_from_slice(self.edge_points(e));
+            line.push(node(v));
+        }
+        line
+    }
+}
+
+/// Parses "lat lon;lat lon;..." from geometry.csv.
+fn parse_points(s: &str) -> Result<Vec<(f32, f32)>, Box<dyn Error>> {
+    s.split(';')
+        .map(|p| {
+            let (lat, lon) = p
+                .split_once(' ')
+                .ok_or_else(|| format!("bad point {p:?}"))?;
+            Ok((lat.parse()?, lon.parse()?))
+        })
+        .collect()
 }
